@@ -22,38 +22,31 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
         self.pb_10k = pb_10k
         self.pb_21k = pb_21k
     
-    def new_pb_5k(self, new_time: int) -> bool: # aktualizace rekordu na 5k. pokud je novy cas lepsi tak ho ulozi a vrati true, ten bool a znamena ze funkce vrati True nebo False
+    def update_pb(self, distance: str, time_str: str) -> bool:
 
-        if new_time <= 0: # pojistka toho ze se neulozi negativni cas nebo nula
+        new_seconds = self.prevod_na_sekundy(time_str)
+        distance = distance.lower()
+
+        if distance == "5k":
+            if self.pb_5k is None or new_seconds < self.pb_5k:
+                self.pb_5k = new_seconds
+                return True
             return False
 
-        if self.pb_5k is None or new_time < self.pb_5k: # Pokud běžec ještě žádný rekord nemá, nebo je nový čas menší
-            self.pb_5k = new_time
-            return True
-
-        return False
-
-    def new_pb_10k(self, new_time: int) -> bool: # aktualizace rekordu na 10k. pokud je novy cas lepsi tak ho ulozi a vrati true
-
-        if new_time <= 0: # pojistka toho ze se neulozi negativni cas nebo nula
+        elif distance == "10k":
+            if self.pb_10k is None or new_seconds < self.pb_10k:
+                self.pb_10k = new_seconds
+                return True
             return False
 
-        if self.pb_10k is None or new_time < self.pb_10k: # Pokud běžec ještě žádný rekord nemá, nebo je nový čas menší
-            self.pb_10k = new_time
-            return True
-
-        return False    
-
-    def new_pb_21k(self, new_time: int) -> bool: # aktualizace rekordu na 21k. pokud je novy cas lepsi tak ho ulozi a vrati true
-
-        if new_time <= 0: # pojistka toho ze se neulozi negativni cas nebo nula
+        elif distance == "21k":
+            if self.pb_21k is None or new_seconds < self.pb_21k:
+                self.pb_21k = new_seconds
+                return True
             return False
 
-        if self.pb_21k is None or new_time < self.pb_21k: # Pokud běžec ještě žádný rekord nemá, nebo je nový čas menší
-            self.pb_21k = new_time
-            return True
-
-        return False   
+        else:
+            raise ValueError("Neznámá trať! Povolené jsou pouze: 5k, 10k, 21k.")
 
     @staticmethod #nepotrebuje vedet o jakou tridu jde, protože jen převádí čas z formátu MM:SS na sekundy
     def prevod_na_sekundy(time_str: str) -> int:

@@ -162,6 +162,105 @@ async def profily(ctx):
 
     await ctx.send(zprava)
 
+
+@bot.group()
+async def pb(ctx):
+    #Hlavní skupina příkazů pro osobní rekordy (!pb add ..., později !pb remove ...)
+    if ctx.invoked_subcommand is None:
+        await ctx.send("❌ Použij: `!pb add <5k|10k|21k> <čas>` nebo `!pb add <5k|10k|21k> <jmeno_nebo_id> <čas>`")
+
+
+@pb.command(name="add")
+async def pb_add(ctx, trat: str = None, arg1: str = None, arg2: str = None):
+
+    #!pb add 5k 22:30          -> zapíše 5k rekord tobě
+    #!pb add 5k Jakub 22:30    -> zapíše 5k rekord Jakubovi
+    #!pb add 5k 4846 22:30     -> zapíše 5k rekord běžci se Strava ID 4846
+
+    if trat is None or arg1 is None:
+        await ctx.send("❌ Špatné zadání! Použij `!pb add <5k|10k|21k> <čas>` nebo `!pb add <5k|10k|21k> <jmeno_nebo_id> <čas>`.")
+        return
+
+    # 1. Varianta: Zadána trať a čas (!pb add 5k 22:30) -> zapisujeme autorovi zprávy
+    if arg2 is None:
+        cas = arg1
+        cilovy_bezec = None
+        for b in bezci:
+            if b.discord_id == ctx.author.id:
+                cilovy_bezec = b
+                break
+
+        if cilovy_bezec is None:
+            await ctx.send("❌ Nemáš ještě vytvořený profil! Použij nejdříve `!profil add <strava_id>`.")
+            return
+
+    # 2. Varianta: Zadána trať, identifikátor a čas (!pb add 5k Jakub 22:30)
+    else:
+        identifikator = arg1
+        cas = arg2
+        cilovy_bezec = None
+
+        # Nejdřív hledáme přesnou shodu podle unikátního Strava ID
+        for b in bezci:
+            if b.strava_id == identifikator:
+                cilovy_bezec = b
+                break
+
+        # Pokud se to neshoduje se Strava ID, hledáme podle jména
+        if cilovy_bezec is None:
+            nalezeni = [b for b in bezci if b.name.lower() == identifikator.lower()]
+
+            if len(nalezeni) == 0:
+                await ctx.send(f"❌ Běžce se jménem ani Strava ID **{identifikator}** jsem v seznamu nenašel.")
+                return
+            elif len(nalezeni) > 1:
+                ids = ", ".join(f"`{b.strava_id}`" for b in nalezeni)
+                await ctx.send(f"⚠️ Běžců se jménem **{identifikator}** je více! Zadej místo jména jeho unikátní Strava ID: {ids}")
+                return
+            cilovy_bezec = nalezeni[0]
+
+    # Samotný převod času a uložení přes metodu ve třídě RunnerProfile
+    try:
+        je_to_rekord = cilovy_bezec.update_pb(trat, cas)
+        if je_to_rekord:
+            await ctx.send(f"🎉 NOVÝ REKORD ({trat.lower()})! **{cilovy_bezec.name}** (Strava ID: `{cilovy_bezec.strava_id}`) má nové PB: **{cas}**!")
+        else:
+            await ctx.send(f"⏱️ Čas **{cas}** je pomalejší než dosavadní rekord běžce **{cilovy_bezec.name}** na {trat.lower()}.")
+    except ValueError as chyba:
+        await ctx.send(f"❌ Chyba: {chyba}")
+
+
+# --- Jednotlivé podskupiny pro 5k, 10k a 21k ---
+
+@pb.group(name="5k")
+async def pb_5k(ctx):
+    if ctx.invoked_subcommand is None:
+        await ctx.send("❌ Použij: `!pb 5k add <čas>` nebo `!pb 5k add <jmeno> <čas>`")
+
+@pb_5k.command(name="add")
+async def pb_5k_add(ctx, arg1: str = None, arg2: str = None):
+    await zpracuj_zapis_pb(ctx, "5k", arg1, arg2)
+
+
+@pb.group(name="10k")
+async def pb_10k(ctx):
+    if ctx.invoked_subcommand is None:
+        await ctx.send("❌ Použij: `!pb 10k add <čas>` nebo `!pb 10k add <jmeno> <čas>`")
+
+@pb_10k.command(name="add")
+async def pb_10k_add(ctx, arg1: str = None, arg2: str = None):
+    await zpracuj_zapis_pb(ctx, "10k", arg1, arg2)
+
+
+@pb.group(name="21k")
+async def pb_21k(ctx):
+    if ctx.invoked_subcommand is None:
+        await ctx.send("❌ Použij: `!pb 21k add <čas>` nebo `!pb 21k add <jmeno> <čas>`")
+
+@pb_21k.command(name="add")
+async def pb_21k_add(ctx, arg1: str = None, arg2: str = None):
+    await zpracuj_zapis_pb(ctx, "21k", arg1, arg2)
+
 # Spuštění bota a blokování terminálu do kterého nepujde psat - funguje to jako nekonecna smyčka která drží ten program 24/7 dokud ho nevypnu pomocí CTRL+C
 if __name__ == "__main__":
     bot.run(TOKEN)
