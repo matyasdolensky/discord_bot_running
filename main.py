@@ -52,44 +52,66 @@ async def tempo_error(ctx, error):   #Odchytí chybu, pokud uživatel zadá text
 
 @bot.group(invoke_without_command=True)
 async def profil(ctx, jmeno: str = None):
-    # Spustí se pro "!profil" a "!profil jmeno"
 
-    # !profil -> ukáže tvůj vlastní profil
+    # 1. Varianta: bez jména -> hledáme podle Discord ID
     if jmeno is None:
         for b in bezci:
             if b.discord_id == ctx.author.id:
                 await ctx.send(b.get_summary())
                 return
-        await ctx.send("❌ Ještě nemáš profil! Vytvoř si ho přes `!profil add <strava_id>`")
+        await ctx.send("❌ Nemáš ještě profil! Vytvoř si ho přes `!profil add <strava_id>`.")
         return
 
-    # !profil jmeno -> hledá podle jména (ignoruje velká/malá písmena)
+    # 2. Varianta: se jménem -> najdeme všechny shody (i kdyby byli dva Jakubové)
+    nalezeni = []
     for b in bezci:
         if b.name.lower() == jmeno.lower():
-            await ctx.send(b.get_summary())
-            return
+            nalezeni.append(b)
 
-    await ctx.send(f"❌ Běžce se jménem **{jmeno}** jsem v seznamu nenašel.")
+    if len(nalezeni) == 0:
+        await ctx.send(f"❌ Běžce se jménem **{jmeno}** jsem v seznamu nenašel.")
+    else:
+        for b in nalezeni:
+            await ctx.send(b.get_summary())
 
 
 @profil.command(name="add")
-async def profil_add(ctx, strava_id: str = None):
-    if strava_id is None:
-        await ctx.send("❌ Zadej své Strava ID! Např.: `!profil add 123`")
+async def profil_add(ctx, arg1: str = None, arg2: str = None):
+
+    if arg1 is None:
+        await ctx.send("❌ Špatné zadání! Použij `!profil add <strava_id>` nebo `!profil add <jmeno> <strava_id>`.")
         return
 
+    # 1. Varianta: Zadáno jen Strava ID (!profil add 486468)
+    if arg2 is None:
+        jmeno = ctx.author.display_name
+        discord_id = ctx.author.id
+        strava_id = arg1
+
+        for b in bezci:
+            if b.discord_id == discord_id:
+                await ctx.send("⚠️ Svůj profil už máš vytvořený!")
+                return
+
+    # 2. Varianta: Zadáno jméno i Strava ID (!profil add Jakub 4846)
+    else:
+        jmeno = arg1
+        discord_id = None
+        strava_id = arg2
+
+    # Společná kontrola pro obě varianty: Strava ID musí být vždy jedinečné
     for b in bezci:
-        if b.discord_id == ctx.author.id:
-            await ctx.send("⚠️ Svůj profil už máš vytvořený!")
+        if b.strava_id == strava_id:
+            await ctx.send(f"⚠️ Běžec se Strava ID `{strava_id}` (**{b.name}**) už v seznamu existuje!")
             return
 
     novy_bezec = RunnerProfile(
-        name=ctx.author.display_name,
-        discord_id=ctx.author.id,
+        name=jmeno,
+        discord_id=discord_id,
         strava_id=strava_id
     )
     bezci.append(novy_bezec)
-    await ctx.send(f"✅ Profil vytvořen! Vítej, **{novy_bezec.name}**.")
+    await ctx.send(f"✅ Profil vytvořen pro **{novy_bezec.name}** (Strava ID: `{novy_bezec.strava_id}`).")
 
 
 @profil.command(name="remove")
