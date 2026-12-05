@@ -1,4 +1,5 @@
 #Import knihoven a nástrojů které jsou poitřeba pro komunikaci s discordem
+import json
 import os
 import discord
 from discord.ext import commands
@@ -16,7 +17,23 @@ opravneni.message_content = True #timhle povolujeme aby discord bot cetl zpravy 
 # Volání bota polocí prefixu '!'
 bot = commands.Bot(command_prefix="!", intents=opravneni)
 
-bezci = []
+SOUBOR_DATA = "bezci.json"
+
+def uloz_bezce():
+    """Uloží aktuální seznam běžců do souboru bezci.json."""
+    data = [b.to_dict() for b in bezci]
+    with open(SOUBOR_DATA, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=4, ensure_ascii=False)
+
+def nacti_bezce() -> list:
+    """Načte běžce ze souboru bezci.json při spuštění bota."""
+    if not os.path.exists(SOUBOR_DATA):
+        return []
+    with open(SOUBOR_DATA, "r", encoding="utf-8") as f:
+        data = json.load(f)
+        return [RunnerProfile.from_dict(polozka) for polozka in data]
+
+bezci = nacti_bezce()
 
 @bot.event #takzvaný dekorator ktery rika knihovne ze se stane nejaka udalost (event) tak aby spustil tuto funkci
 async def on_ready(): #fuknce se musi jmenovat on_ready protoze tak se jmenuje v knihovne pro discord a fuknce se spousti v moment kdy se bot uspesne pripoji na discord
@@ -81,7 +98,7 @@ async def profile(ctx, identifikator: str = None):
         zprava = f"⚠️ Běžců se jménem **{identifikator}** je v seznamu více:\n"
         for b in nalezeni:
             zprava += f"• **{b.name}** — Strava ID: `{b.strava_id}`\n"
-        zprava += "\nPro zobrazení detailu a rekordů zadej `!profil <strava_id>`."
+        zprava += "\nPro zobrazení detailu a rekordů zadej `!profile <strava_id>`."
         await ctx.send(zprava)
 
 
@@ -91,7 +108,7 @@ async def profile_add(ctx, arg1: str = None, arg2: str = None):
         await ctx.send("❌ Špatné zadání! Použij `!profile add <strava_id>` nebo `!profile add <jmeno> <strava_id>`.")
         return
 
-    # 1. Varianta: Zadáno jen Strava ID (!profil add 486468)
+    # 1. Varianta: Zadáno jen Strava ID (!profile add 486468)
     if arg2 is None:
         jmeno = ctx.author.display_name
         discord_id = ctx.author.id
@@ -102,7 +119,7 @@ async def profile_add(ctx, arg1: str = None, arg2: str = None):
                 await ctx.send("⚠️ Svůj profil už máš vytvořený!")
                 return
 
-    # 2. Varianta: Zadáno jméno i Strava ID (!profil add Jakub 4846)
+    # 2. Varianta: Zadáno jméno i Strava ID (!profile add Jakub 4846)
     else:
         jmeno = arg1
         discord_id = None
@@ -125,19 +142,21 @@ async def profile_add(ctx, arg1: str = None, arg2: str = None):
         strava_id=strava_id
     )
     bezci.append(novy_bezec)
+    uloz_bezce()
     await ctx.send(f"✅ Profil vytvořen pro **{novy_bezec.name}** (Strava ID: `{novy_bezec.strava_id}`).")
 
 
 @profile.command(name="remove")
 async def profile_remove(ctx, cil: str = None):
-    #!profil remove          -> smaže tvůj vlastní profil
-    #!profil remove 4846     -> smaže profil se Strava ID 4846
-    #!profil remove Jakub    -> smaže Jakuba (pokud je jen jeden, jinak chce Strava ID)
+    #!profile remove          -> smaže tvůj vlastní profil
+    #!profile remove 4846     -> smaže profil se Strava ID 4846
+    #!profile remove Jakub    -> smaže Jakuba (pokud je jen jeden, jinak chce Strava ID)
     # 1. Varianta: Bez parametru -> mažeme profil autora zprávy podle Discord ID
     if cil is None:
         for b in bezci:
             if b.discord_id == ctx.author.id:
                 bezci.remove(b)
+                uloz_bezce()
                 await ctx.send(f"🗑️ Tvůj profil (**{b.name}**, Strava ID: `{b.strava_id}`) byl odstraněn.")
                 return
         await ctx.send("❌ Nemáš žádný vlastní profil, který by šel odstranit.")
@@ -147,6 +166,7 @@ async def profile_remove(ctx, cil: str = None):
     for b in bezci:
         if b.strava_id == cil:
             bezci.remove(b)
+            uloz_bezce()
             await ctx.send(f"🗑️ Profil běžce **{b.name}** (Strava ID: `{b.strava_id}`) byl odstraněn.")
             return
 
@@ -155,6 +175,7 @@ async def profile_remove(ctx, cil: str = None):
 
     if len(nalezeni) == 1:
         bezci.remove(nalezeni[0])
+        uloz_bezce()
         await ctx.send(f"🗑️ Profil běžce **{nalezeni[0].name}** (Strava ID: `{nalezeni[0].strava_id}`) byl odstraněn.")
     elif len(nalezeni) > 1:
         ids = ", ".join(f"`{b.strava_id}`" for b in nalezeni)
@@ -237,6 +258,7 @@ async def pb_add(ctx, trat: str = None, arg1: str = None, arg2: str = None):
     try:
         je_to_rekord = cilovy_bezec.update_pb(trat, cas)
         if je_to_rekord:
+            uloz_bezce()
             await ctx.send(f"🎉 NOVÝ REKORD ({trat.lower()})! **{cilovy_bezec.name}** (Strava ID: `{cilovy_bezec.strava_id}`) má nové PB: **{cas}**!")
         else:
             await ctx.send(f"⏱️ Čas **{cas}** je pomalejší než dosavadní rekord běžce **{cilovy_bezec.name}** na {trat.lower()}.")
@@ -322,6 +344,7 @@ async def pb_remove(ctx, trat: str = None, identifikator: str = None):
     try:
         byl_smazan = cilovy_bezec.remove_pb(trat)
         if byl_smazan:
+            uloz_bezce()
             await ctx.send(f"🗑️ Rekord na **{trat.lower()}** běžce **{cilovy_bezec.name}** (Strava ID: `{cilovy_bezec.strava_id}`) byl smazán.")
         else:
             await ctx.send(f"ℹ️ Běžec **{cilovy_bezec.name}** nemá na trati **{trat.lower()}** žádný uložený rekord.")

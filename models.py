@@ -129,7 +129,7 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
     def from_dict(cls, data: dict):
         return cls(
             name=data["name"],
-            strava_id=data["strava_id"],
+            strava_id=data.get("strava_id"),
             discord_id=data.get("discord_id"),
             pb_5k=data.get("pb_5k"),
             pb_10k=data.get("pb_10k"),
