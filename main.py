@@ -115,14 +115,38 @@ async def profil_add(ctx, arg1: str = None, arg2: str = None):
 
 
 @profil.command(name="remove")
-async def profil_remove(ctx):
+async def profil_remove(ctx, cil: str = None):
+    #!profil remove          -> smaže tvůj vlastní profil
+    #!profil remove 4846     -> smaže profil se Strava ID 4846
+    #!profil remove Jakub    -> smaže Jakuba (pokud je jen jeden, jinak chce Strava ID)
+    # 1. Varianta: Bez parametru -> mažeme profil autora zprávy podle Discord ID
+    if cil is None:
+        for b in bezci:
+            if b.discord_id == ctx.author.id:
+                bezci.remove(b)
+                await ctx.send(f"🗑️ Tvůj profil (**{b.name}**, Strava ID: `{b.strava_id}`) byl odstraněn.")
+                return
+        await ctx.send("❌ Nemáš žádný vlastní profil, který by šel odstranit.")
+        return
+
+    # 2. Varianta: Hledáme přesnou shodu podle unikátního Strava ID
     for b in bezci:
-        if b.discord_id == ctx.author.id:
+        if b.strava_id == cil:
             bezci.remove(b)
-            await ctx.send(f"🗑️ Tvůj profil (**{b.name}**) byl odstraněn.")
+            await ctx.send(f"🗑️ Profil běžce **{b.name}** (Strava ID: `{b.strava_id}`) byl odstraněn.")
             return
 
-    await ctx.send("❌ Nemáš žádný profil, který by šel odstranit.")
+    # 3. Varianta: Pokud se to neshoduje se Strava ID, zkusíme najít shodu podle jména
+    nalezeni = [b for b in bezci if b.name.lower() == cil.lower()]
+
+    if len(nalezeni) == 1:
+        bezci.remove(nalezeni[0])
+        await ctx.send(f"🗑️ Profil běžce **{nalezeni[0].name}** (Strava ID: `{nalezeni[0].strava_id}`) byl odstraněn.")
+    elif len(nalezeni) > 1:
+        ids = ", ".join(f"`{b.strava_id}`" for b in nalezeni)
+        await ctx.send(f"⚠️ Běžců se jménem **{cil}** je více! Upřesni, kterého chceš smazat, pomocí Strava ID: {ids}")
+    else:
+        await ctx.send(f"❌ Běžce se jménem ani Strava ID **{cil}** jsem v seznamu nenašel.")
 
 
 @bot.command()
