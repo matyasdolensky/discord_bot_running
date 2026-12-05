@@ -51,35 +51,44 @@ async def tempo_error(ctx, error):   #Odchytí chybu, pokud uživatel zadá text
         await ctx.send("❌ Musíš tam psát normální čísla! A používat tečku místo čárky pokud píšeš desetinná čísla.. (např. !tempo 24.5 5).")
 
 @bot.group(invoke_without_command=True)
-async def profil(ctx, jmeno: str = None):
+async def profile(ctx, identifikator: str = None):
 
-    # 1. Varianta: bez jména -> hledáme podle Discord ID
-    if jmeno is None:
+    # 1. Varianta: Bez parametru -> tvůj vlastní profil podle Discord ID
+    if identifikator is None:
         for b in bezci:
             if b.discord_id == ctx.author.id:
                 await ctx.send(b.get_summary())
                 return
-        await ctx.send("❌ Nemáš ještě profil! Vytvoř si ho přes `!profil add <strava_id>`.")
+        await ctx.send("❌ Nemáš ještě profil! Vytvoř si ho přes `!profile add <strava_id>`.")
         return
 
-    # 2. Varianta: se jménem -> najdeme všechny shody (i kdyby byli dva Jakubové)
-    nalezeni = []
+    # 2. Varianta: Hledáme přesnou shodu podle unikátního Strava ID (vypíše celý profil i s PB)
     for b in bezci:
-        if b.name.lower() == jmeno.lower():
-            nalezeni.append(b)
+        if b.strava_id == identifikator:
+            await ctx.send(b.get_summary())
+            return
+
+    # 3. Varianta: Hledáme podle jména
+    nalezeni = [b for b in bezci if b.name.lower() == identifikator.lower()]
 
     if len(nalezeni) == 0:
-        await ctx.send(f"❌ Běžce se jménem **{jmeno}** jsem v seznamu nenašel.")
+        await ctx.send(f"❌ Běžce se jménem ani Strava ID **{identifikator}** jsem v seznamu nenašel.")
+    elif len(nalezeni) == 1:
+        # Je jen jeden -> vypíšeme celý profil včetně PB
+        await ctx.send(nalezeni[0].get_summary())
     else:
+        # Je jich více -> vypíšeme jen přehled bez PB a vyžádáme si Strava ID
+        zprava = f"⚠️ Běžců se jménem **{identifikator}** je v seznamu více:\n"
         for b in nalezeni:
-            await ctx.send(b.get_summary())
+            zprava += f"• **{b.name}** — Strava ID: `{b.strava_id}`\n"
+        zprava += "\nPro zobrazení detailu a rekordů zadej `!profil <strava_id>`."
+        await ctx.send(zprava)
 
 
-@profil.command(name="add")
-async def profil_add(ctx, arg1: str = None, arg2: str = None):
-
+@profile.command(name="add")
+async def profile_add(ctx, arg1: str = None, arg2: str = None):
     if arg1 is None:
-        await ctx.send("❌ Špatné zadání! Použij `!profil add <strava_id>` nebo `!profil add <jmeno> <strava_id>`.")
+        await ctx.send("❌ Špatné zadání! Použij `!profile add <strava_id>` nebo `!profile add <jmeno> <strava_id>`.")
         return
 
     # 1. Varianta: Zadáno jen Strava ID (!profil add 486468)
@@ -99,7 +108,12 @@ async def profil_add(ctx, arg1: str = None, arg2: str = None):
         discord_id = None
         strava_id = arg2
 
-    # Společná kontrola pro obě varianty: Strava ID musí být vždy jedinečné
+        # Kontrola, aby jméno nebylo složené pouze z číslic (např. "1" nebo "4846")
+        if jmeno.isdigit():
+            await ctx.send("❌ Jméno běžce nemůže být tvořeno pouze číslem (mohlo by se plést se Strava ID)!")
+            return
+
+    # Společná kontrola: Strava ID musí být vždy jedinečné
     for b in bezci:
         if b.strava_id == strava_id:
             await ctx.send(f"⚠️ Běžec se Strava ID `{strava_id}` (**{b.name}**) už v seznamu existuje!")
@@ -114,8 +128,8 @@ async def profil_add(ctx, arg1: str = None, arg2: str = None):
     await ctx.send(f"✅ Profil vytvořen pro **{novy_bezec.name}** (Strava ID: `{novy_bezec.strava_id}`).")
 
 
-@profil.command(name="remove")
-async def profil_remove(ctx, cil: str = None):
+@profile.command(name="remove")
+async def profile_remove(ctx, cil: str = None):
     #!profil remove          -> smaže tvůj vlastní profil
     #!profil remove 4846     -> smaže profil se Strava ID 4846
     #!profil remove Jakub    -> smaže Jakuba (pokud je jen jeden, jinak chce Strava ID)
@@ -235,7 +249,7 @@ async def pb_add(ctx, trat: str = None, arg1: str = None, arg2: str = None):
 @pb.group(name="5k")
 async def pb_5k(ctx):
     if ctx.invoked_subcommand is None:
-        await ctx.send("❌ Použij: `!pb 5k add <čas>` nebo `!pb 5k add <jmeno> <čas>`")
+        await ctx.send("❌ Použij: `!pb add 5k <čas>` nebo `!pb add 5k <jmeno> <čas>`")
 
 @pb_5k.command(name="add")
 async def pb_5k_add(ctx, arg1: str = None, arg2: str = None):
@@ -245,7 +259,7 @@ async def pb_5k_add(ctx, arg1: str = None, arg2: str = None):
 @pb.group(name="10k")
 async def pb_10k(ctx):
     if ctx.invoked_subcommand is None:
-        await ctx.send("❌ Použij: `!pb 10k add <čas>` nebo `!pb 10k add <jmeno> <čas>`")
+        await ctx.send("❌ Použij: `!pb add 10k  <čas>` nebo `!pb add 10k <jmeno> <čas>`")
 
 @pb_10k.command(name="add")
 async def pb_10k_add(ctx, arg1: str = None, arg2: str = None):
@@ -255,11 +269,68 @@ async def pb_10k_add(ctx, arg1: str = None, arg2: str = None):
 @pb.group(name="21k")
 async def pb_21k(ctx):
     if ctx.invoked_subcommand is None:
-        await ctx.send("❌ Použij: `!pb 21k add <čas>` nebo `!pb 21k add <jmeno> <čas>`")
+        await ctx.send("❌ Použij: `!pb add 21k <čas>` nebo `!pb add 21k <jmeno> <čas>`")
 
 @pb_21k.command(name="add")
 async def pb_21k_add(ctx, arg1: str = None, arg2: str = None):
     await zpracuj_zapis_pb(ctx, "21k", arg1, arg2)
+
+
+@pb.command(name="remove")
+async def pb_remove(ctx, trat: str = None, identifikator: str = None):
+
+    if trat is None:
+        await ctx.send("❌ Zadej trať! Použij `!pb remove <5k|10k|21k>` nebo `!pb remove <5k|10k|21k> <jmeno_nebo_id>`.")
+        return
+
+    # 1. Varianta: Bez identifikátoru (!pb remove 5k) -> mažeme rekord autorovi zprávy
+    if identifikator is None:
+        cilovy_bezec = None
+        for b in bezci:
+            if b.discord_id == ctx.author.id:
+                cilovy_bezec = b
+                break
+
+        if cilovy_bezec is None:
+            await ctx.send("❌ Nemáš ještě vytvořený profil! Použij nejdříve `!profil add <strava_id>`.")
+            return
+
+    # 2. Varianta: S identifikátorem (!pb remove 5k Jakub nebo !pb remove 5k 4846)
+    else:
+        cilovy_bezec = None
+
+        # Nejdřív hledáme přesnou shodu podle unikátního Strava ID
+        for b in bezci:
+            if b.strava_id == identifikator:
+                cilovy_bezec = b
+                break
+
+        # Pokud se to neshoduje se Strava ID, hledáme podle jména
+        if cilovy_bezec is None:
+            nalezeni = [b for b in bezci if b.name.lower() == identifikator.lower()]
+
+            if len(nalezeni) == 0:
+                await ctx.send(f"❌ Běžce se jménem ani Strava ID **{identifikator}** jsem v seznamu nenašel.")
+                return
+            elif len(nalezeni) > 1:
+                ids = ", ".join(f"`{b.strava_id}`" for b in nalezeni)
+                await ctx.send(f"⚠️ Běžců se jménem **{identifikator}** je více! Zadej místo jména jeho unikátní Strava ID: {ids}")
+                return
+            cilovy_bezec = nalezeni[0]
+
+    # Samotné smazání rekordu přes metodu ve třídě RunnerProfile
+    try:
+        byl_smazan = cilovy_bezec.remove_pb(trat)
+        if byl_smazan:
+            await ctx.send(f"🗑️ Rekord na **{trat.lower()}** běžce **{cilovy_bezec.name}** (Strava ID: `{cilovy_bezec.strava_id}`) byl smazán.")
+        else:
+            await ctx.send(f"ℹ️ Běžec **{cilovy_bezec.name}** nemá na trati **{trat.lower()}** žádný uložený rekord.")
+    except ValueError as chyba:
+        await ctx.send(f"❌ Chyba: {chyba}")
+
+
+
+
 
 # Spuštění bota a blokování terminálu do kterého nepujde psat - funguje to jako nekonecna smyčka která drží ten program 24/7 dokud ho nevypnu pomocí CTRL+C
 if __name__ == "__main__":

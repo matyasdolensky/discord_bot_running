@@ -48,6 +48,35 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
         else:
             raise ValueError("Neznámá trať! Povolené jsou pouze: 5k, 10k, 21k.")
 
+    def remove_pb(self, distance: str) -> bool:
+    
+        #Smaže rekord (nastaví na None) pro zadanou trať ('5k', '10k', '21k').
+        #Vrátí True, pokud tam nějaký rekord byl, nebo False, pokud už byl prázdný.
+       
+        distance = distance.lower()
+
+        if distance == "5k":
+            if self.pb_5k is None:
+                return False
+            self.pb_5k = None
+            return True
+
+        elif distance == "10k":
+            if self.pb_10k is None:
+                return False
+            self.pb_10k = None
+            return True
+
+        elif distance == "21k":
+            if self.pb_21k is None:
+                return False
+            self.pb_21k = None
+            return True
+
+        else:
+            raise ValueError("Neznámá trať! Povolené jsou pouze: 5k, 10k, 21k.")
+        
+
     @staticmethod #nepotrebuje vedet o jakou tridu jde, protože jen převádí čas z formátu MM:SS na sekundy
     def prevod_na_sekundy(time_str: str) -> int:
         #Převadi text z formáti 'MM:SS' (např. '23:30') na celkový počet sekund (1410), aby se to následne lepe ukladalo a porovnavalo
@@ -107,7 +136,7 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
             pb_21k=data.get("pb_21k")
         )
 
-    def get_summary(self) -> str: #Vypíše všechny uložené informace o běžci. Používá se v příkazu !profil
+    def get_summary(self) -> str: #Vypíše všechny uložené informace o běžci. Používá se v příkazu !profile
         pb5 = self.format_seconds(self.pb_5k)
         pb10 = self.format_seconds(self.pb_10k)
         pb21 = self.format_seconds(self.pb_21k)
