@@ -7,9 +7,9 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
     def __init__(
         #Definování všech atributů bězce
         self, 
-        name: str, 
-        strava_id: str, 
-        discord_id: int = None, 
+        name: str,
+        discord_id: int,  
+        strava_id: str = None, 
         pb_5k: int = None,
         pb_10k: int = None,
         pb_21k: int = None
@@ -22,7 +22,7 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
         self.pb_10k = pb_10k
         self.pb_21k = pb_21k
     
-    def new_pb_5k(self, new_time: int) -> bool: # aktualizace rekordu na 5k. pokud je novy cas lepsi tak ho ulozi a vrati true
+    def new_pb_5k(self, new_time: int) -> bool: # aktualizace rekordu na 5k. pokud je novy cas lepsi tak ho ulozi a vrati true, ten bool a znamena ze funkce vrati True nebo False
 
         if new_time <= 0: # pojistka toho ze se neulozi negativni cas nebo nula
             return False
@@ -32,6 +32,28 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
             return True
 
         return False
+
+    def new_pb_10k(self, new_time: int) -> bool: # aktualizace rekordu na 10k. pokud je novy cas lepsi tak ho ulozi a vrati true
+
+        if new_time <= 0: # pojistka toho ze se neulozi negativni cas nebo nula
+            return False
+
+        if self.pb_10k is None or new_time < self.pb_10k: # Pokud běžec ještě žádný rekord nemá, nebo je nový čas menší
+            self.pb_10k = new_time
+            return True
+
+        return False    
+
+    def new_pb_21k(self, new_time: int) -> bool: # aktualizace rekordu na 21k. pokud je novy cas lepsi tak ho ulozi a vrati true
+
+        if new_time <= 0: # pojistka toho ze se neulozi negativni cas nebo nula
+            return False
+
+        if self.pb_21k is None or new_time < self.pb_21k: # Pokud běžec ještě žádný rekord nemá, nebo je nový čas menší
+            self.pb_21k = new_time
+            return True
+
+        return False   
 
     @staticmethod #nepotrebuje vedet o jakou tridu jde, protože jen převádí čas z formátu MM:SS na sekundy
     def prevod_na_sekundy(time_str: str) -> int:
@@ -57,7 +79,7 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
         return minutes * 60 + seconds
 
 
-  @staticmethod
+    @staticmethod
     def format_seconds(total_seconds: int) -> str:
         #slouzi pak při volani rekordu zpet aby se v žebricku zobrazili v normalnim formatu a ne v sekundach (napr. 1410 -> 23:30)
         if total_seconds is None:
@@ -81,7 +103,7 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
             "pb_21k": self.pb_21k
         }
 
-    @classmethod  #Vytvoří zpatky objekt RunnerProfile z načteného JSON, aby se mohl vyvolat a znovu pouzit v programu
+    @classmethod  #Vytvoří objekt RunnerProfile z načteného JSON, aby se mohl vyvolat a znovu pouzit v programu
     def from_dict(cls, data: dict):
         return cls(
             name=data["name"],
@@ -90,4 +112,17 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
             pb_5k=data.get("pb_5k"),
             pb_10k=data.get("pb_10k"),
             pb_21k=data.get("pb_21k")
+        )
+
+    def get_summary(self) -> str: #Vypíše všechny uložené informace o běžci. Používá se v příkazu !profil
+        pb5 = self.format_seconds(self.pb_5k)
+        pb10 = self.format_seconds(self.pb_10k)
+        pb21 = self.format_seconds(self.pb_21k)
+        
+        return (
+            f"🏃 **Profil běžce: {self.name}**\n"
+            f"• Strava ID: `{self.strava_id}`\n"
+            f"• 5 km PB: **{pb5}**\n"
+            f"• 10 km PB: **{pb10}**\n"
+            f"• Půlmaraton PB: **{pb21}**"
         )

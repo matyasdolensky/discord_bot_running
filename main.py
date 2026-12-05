@@ -3,22 +3,24 @@ import os
 import discord
 from discord.ext import commands
 from dotenv import load_dotenv
+from models import RunnerProfile  # Import třídy RunnerProfile z models.py
 
 # Načte token discord bota z .env
 load_dotenv() #funkce která otevírá soubory .env
 TOKEN = os.getenv("DISCORD_TOKEN") #vytáhne ten token a nahraje ho do proměnné TOKEN v tomhle souboru main.py
 
-# Nastavení oprávnění bota (aby viděl obsah zpráv)
+# Nastavení oprávnění bota (aby viděl zprávy)
 opravneni = discord.Intents.default() #ze třídy discord.Intents se vytvoří promenna opravneni (klido muzem prejmenovat na jinou, ale musime to zmenit i ve zbytku kodu)
 opravneni.message_content = True #timhle povolujeme aby discord bot cetl zpravy na discordu aby mohl prave cist potom prikazy (defaultne je pro bota cteni zprav vyple)
 
 # Volání bota polocí prefixu '!'
 bot = commands.Bot(command_prefix="!", intents=opravneni)
 
+bezci = []
+
 @bot.event #takzvaný dekorator ktery rika knihovne ze se stane nejaka udalost (event) tak aby spustil tuto funkci
 async def on_ready(): #fuknce se musi jmenovat on_ready protoze tak se jmenuje v knihovne pro discord a fuknce se spousti v moment kdy se bot uspesne pripoji na discord
     print(f"Bot je úspěšně přihlášen jako {bot.user}")
-    await ctx.send("✅️ Jsem zpátky on-line!")
 
 @bot.command() #dekodator ktery udava nejaky command. ze pokud napiseme ! a jmeno toho commandu tak se spusti
 async def ping(ctx): #definovani jmena commandu..  ted pokud napiseme !ping tak se spusti tento prikaz
@@ -48,9 +50,74 @@ async def tempo_error(ctx, error):   #Odchytí chybu, pokud uživatel zadá text
     if isinstance(error, commands.BadArgument):
         await ctx.send("❌ Musíš tam psát normální čísla! A používat tečku místo čárky pokud píšeš desetinná čísla.. (např. !tempo 24.5 5).")
 
+@bot.group(invoke_without_command=True)
+async def profil(ctx, jmeno: str = None):
+    # Spustí se pro "!profil" a "!profil jmeno"
+
+    # !profil -> ukáže tvůj vlastní profil
+    if jmeno is None:
+        for b in bezci:
+            if b.discord_id == ctx.author.id:
+                await ctx.send(b.get_summary())
+                return
+        await ctx.send("❌ Ještě nemáš profil! Vytvoř si ho přes `!profil add <strava_id>`")
+        return
+
+    # !profil jmeno -> hledá podle jména (ignoruje velká/malá písmena)
+    for b in bezci:
+        if b.name.lower() == jmeno.lower():
+            await ctx.send(b.get_summary())
+            return
+
+    await ctx.send(f"❌ Běžce se jménem **{jmeno}** jsem v seznamu nenašel.")
 
 
+@profil.command(name="add")
+async def profil_add(ctx, strava_id: str = None):
+    if strava_id is None:
+        await ctx.send("❌ Zadej své Strava ID! Např.: `!profil add 123`")
+        return
+
+    for b in bezci:
+        if b.discord_id == ctx.author.id:
+            await ctx.send("⚠️ Svůj profil už máš vytvořený!")
+            return
+
+    novy_bezec = RunnerProfile(
+        name=ctx.author.display_name,
+        discord_id=ctx.author.id,
+        strava_id=strava_id
+    )
+    bezci.append(novy_bezec)
+    await ctx.send(f"✅ Profil vytvořen! Vítej, **{novy_bezec.name}**.")
+
+
+@profil.command(name="remove")
+async def profil_remove(ctx):
+    for b in bezci:
+        if b.discord_id == ctx.author.id:
+            bezci.remove(b)
+            await ctx.send(f"🗑️ Tvůj profil (**{b.name}**) byl odstraněn.")
+            return
+
+    await ctx.send("❌ Nemáš žádný profil, který by šel odstranit.")
+
+
+@bot.command()
+async def profily(ctx):
+    # Vypíše seznam všech registrovaných běžců
+    if len(bezci) == 0:
+        await ctx.send("Zatím tu není žádný uložený běžec.")
+        return
+
+    zprava = "**📋 Uložení běžci:**\n"
+    for b in bezci:
+        zprava += f"- **{b.name}** (Strava: `{b.strava_id}`)\n"
+
+    await ctx.send(zprava)
 
 # Spuštění bota a blokování terminálu do kterého nepujde psat - funguje to jako nekonecna smyčka která drží ten program 24/7 dokud ho nevypnu pomocí CTRL+C
 if __name__ == "__main__":
     bot.run(TOKEN)
+
+
