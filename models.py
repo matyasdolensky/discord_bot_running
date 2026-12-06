@@ -144,6 +144,7 @@ class RunnerProfile: #Třída běžce a jeho osobní rekordy
         return (
             f"🏃 **Profil běžce: {self.name}**\n"
             f"• Strava ID: `{self.strava_id}`\n"
+            f"• Strava: https://www.strava.com/athletes/{self.strava_id}\n"
             f"• 5 km PB: **{pb5}**\n"
             f"• 10 km PB: **{pb10}**\n"
             f"• Půlmaraton PB: **{pb21}**"

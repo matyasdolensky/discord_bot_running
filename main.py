@@ -1,5 +1,6 @@
 #Import knihoven a nástrojů které jsou poitřeba pro komunikaci s discordem
 import json
+import asyncio
 import os
 import discord
 import requests
@@ -21,13 +22,11 @@ bot = commands.Bot(command_prefix="!", intents=opravneni)
 SOUBOR_DATA = "bezci.json"
 
 def uloz_bezce():
-    """Uloží aktuální seznam běžců do souboru bezci.json."""
     data = [b.to_dict() for b in bezci]
     with open(SOUBOR_DATA, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4, ensure_ascii=False)
 
 def nacti_bezce() -> list:
-    """Načte běžce ze souboru bezci.json při spuštění bota."""
     if not os.path.exists(SOUBOR_DATA):
         return []
     with open(SOUBOR_DATA, "r", encoding="utf-8") as f:
@@ -149,40 +148,60 @@ async def profile_add(ctx, arg1: str = None, arg2: str = None):
 
 @profile.command(name="remove")
 async def profile_remove(ctx, cil: str = None):
-    #!profile remove          -> smaže tvůj vlastní profil
-    #!profile remove 4846     -> smaže profil se Strava ID 4846
-    #!profile remove Jakub    -> smaže Jakuba (pokud je jen jeden, jinak chce Strava ID)
-    # 1. Varianta: Bez parametru -> mažeme profil autora zprávy podle Discord ID
+
+    cilovy_bezec = None
+    
     if cil is None:
         for b in bezci:
             if b.discord_id == ctx.author.id:
-                bezci.remove(b)
-                uloz_bezce()
-                await ctx.send(f"🗑️ Tvůj profil (**{b.name}**, Strava ID: `{b.strava_id}`) byl odstraněn.")
-                return
-        await ctx.send("❌ Nemáš žádný vlastní profil, který by šel odstranit.")
-        return
-
-    # 2. Varianta: Hledáme přesnou shodu podle unikátního Strava ID
-    for b in bezci:
-        if b.strava_id == cil:
-            bezci.remove(b)
-            uloz_bezce()
-            await ctx.send(f"🗑️ Profil běžce **{b.name}** (Strava ID: `{b.strava_id}`) byl odstraněn.")
+                cilovy_bezec = b
+                break
+        if cilovy_bezec is None:
+            await ctx.send("❌ Nemáš žádný vlastní profil, který by šel odstranit.")
             return
 
-    # 3. Varianta: Pokud se to neshoduje se Strava ID, zkusíme najít shodu podle jména
-    nalezeni = [b for b in bezci if b.name.lower() == cil.lower()]
-
-    if len(nalezeni) == 1:
-        bezci.remove(nalezeni[0])
-        uloz_bezce()
-        await ctx.send(f"🗑️ Profil běžce **{nalezeni[0].name}** (Strava ID: `{nalezeni[0].strava_id}`) byl odstraněn.")
-    elif len(nalezeni) > 1:
-        ids = ", ".join(f"`{b.strava_id}`" for b in nalezeni)
-        await ctx.send(f"⚠️ Běžců se jménem **{cil}** je více! Upřesni, kterého chceš smazat, pomocí Strava ID: {ids}")
     else:
-        await ctx.send(f"❌ Běžce se jménem ani Strava ID **{cil}** jsem v seznamu nenašel.")
+        for b in bezci:
+            if b.strava_id == cil:
+                cilovy_bezec = b
+                break
+
+        if cilovy_bezec is None:
+            nalezeni = [b for b in bezci if b.name.lower() == cil.lower()]
+
+            if len(nalezeni) == 0:
+                await ctx.send(f"❌ Běžce se jménem ani Strava ID **{cil}** jsem v seznamu nenašel.")
+                return
+            elif len(nalezeni) > 1:
+                ids = ", ".join(f"`{b.strava_id}`" for b in nalezeni)
+                await ctx.send(f"⚠️ Běžců se jménem **{cil}** je více! Upřesni, kterého chceš smazat, pomocí Strava ID: {ids}")
+                return
+            cilovy_bezec = nalezeni[0]
+
+    def kontrola(zprava):
+        return zprava.author == ctx.author and zprava.channel == ctx.channel
+
+    await ctx.send(
+        f"⚠️ Opravdu chceš smazat profil **{cilovy_bezec.name}** (Strava ID: `{cilovy_bezec.strava_id}`)?\n"
+        f"Napiš **ano** nebo **ne** (máš na to 15 sekund)."
+    )
+
+    try:
+        odpoved = await bot.wait_for("message", check=kontrola, timeout=15.0)
+    except asyncio.TimeoutError:
+        await ctx.send("⏱️ Čas na potvrzení vypršel, mazání bylo zrušeno.")
+        return
+
+    text_odpovedi = odpoved.content.lower().strip()
+
+    if text_odpovedi == "ano":
+        bezci.remove(cilovy_bezec)
+        uloz_bezce()
+        await ctx.send(f"🗑️ Profil běžce **{cilovy_bezec.name}** (Strava ID: `{cilovy_bezec.strava_id}`) byl trvale odstraněn.")
+    elif text_odpovedi == "ne":
+        await ctx.send("❎ Mazání bylo zrušeno.")
+    else:
+        await ctx.send("❓ Neplatná odpověď (očekával jsem **ano** nebo **ne**), mazání bylo zrušeno.")
 
 
 @bot.command()
@@ -194,7 +213,7 @@ async def profily(ctx):
 
     zprava = "**📋 Uložení běžci:**\n"
     for b in bezci:
-        zprava += f"- **{b.name}** (Strava: `{b.strava_id}`)\n"
+        zprava += f"- **{b.name}** (Strava: https://www.strava.com/athletes/{b.strava_id})\n"
 
     await ctx.send(zprava)
 
@@ -208,11 +227,6 @@ async def pb(ctx):
 
 @pb.command(name="add")
 async def pb_add(ctx, trat: str = None, arg1: str = None, arg2: str = None):
-
-    #!pb add 5k 22:30          -> zapíše 5k rekord tobě
-    #!pb add 5k Jakub 22:30    -> zapíše 5k rekord Jakubovi
-    #!pb add 5k 4846 22:30     -> zapíše 5k rekord běžci se Strava ID 4846
-
     if trat is None or arg1 is None:
         await ctx.send("❌ Špatné zadání! Použij `!pb add <5k|10k|21k> <čas>` nebo `!pb add <5k|10k|21k> <jmeno_nebo_id> <čas>`.")
         return
