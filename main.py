@@ -2,6 +2,7 @@
 import json
 import os
 import discord
+import requests
 from discord.ext import commands
 from dotenv import load_dotenv
 from models import RunnerProfile  # Import třídy RunnerProfile z models.py
@@ -266,38 +267,6 @@ async def pb_add(ctx, trat: str = None, arg1: str = None, arg2: str = None):
         await ctx.send(f"❌ Chyba: {chyba}")
 
 
-# --- Jednotlivé podskupiny pro 5k, 10k a 21k ---
-
-@pb.group(name="5k")
-async def pb_5k(ctx):
-    if ctx.invoked_subcommand is None:
-        await ctx.send("❌ Použij: `!pb add 5k <čas>` nebo `!pb add 5k <jmeno> <čas>`")
-
-@pb_5k.command(name="add")
-async def pb_5k_add(ctx, arg1: str = None, arg2: str = None):
-    await zpracuj_zapis_pb(ctx, "5k", arg1, arg2)
-
-
-@pb.group(name="10k")
-async def pb_10k(ctx):
-    if ctx.invoked_subcommand is None:
-        await ctx.send("❌ Použij: `!pb add 10k  <čas>` nebo `!pb add 10k <jmeno> <čas>`")
-
-@pb_10k.command(name="add")
-async def pb_10k_add(ctx, arg1: str = None, arg2: str = None):
-    await zpracuj_zapis_pb(ctx, "10k", arg1, arg2)
-
-
-@pb.group(name="21k")
-async def pb_21k(ctx):
-    if ctx.invoked_subcommand is None:
-        await ctx.send("❌ Použij: `!pb add 21k <čas>` nebo `!pb add 21k <jmeno> <čas>`")
-
-@pb_21k.command(name="add")
-async def pb_21k_add(ctx, arg1: str = None, arg2: str = None):
-    await zpracuj_zapis_pb(ctx, "21k", arg1, arg2)
-
-
 @pb.command(name="remove")
 async def pb_remove(ctx, trat: str = None, identifikator: str = None):
 
@@ -351,7 +320,68 @@ async def pb_remove(ctx, trat: str = None, identifikator: str = None):
     except ValueError as chyba:
         await ctx.send(f"❌ Chyba: {chyba}")
 
+@bot.command()
+async def behani(ctx, *, mesto: str = "Praha"):
 
+    try:
+        # 1. Získání GPS souřadnic města přes Open-Meteo Geocoding API
+        geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={mesto}&count=1&language=cs&format=json"
+        geo_odpoved = requests.get(geo_url, timeout=5).json()
+
+        if "results" not in geo_odpoved or len(geo_odpoved["results"]) == 0:
+            await ctx.send(f"❌ Město **{mesto}** jsem na mapě nenašel. Zkus napsat název bez překlepů.")
+            return
+
+        lokace = geo_odpoved["results"][0]
+        lat = lokace["latitude"]
+        lon = lokace["longitude"]
+        nazev_mesta = lokace["name"]
+
+        # 2. Stažení aktuálního počasí pro dané souřadnice
+        weather_url = (
+            f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+            f"&current=temperature_2m,apparent_temperature,precipitation,wind_speed_10m"
+        )
+        pocasi_data = requests.get(weather_url, timeout=5).json()
+        aktualne = pocasi_data["current"]
+
+        teplota = aktualne["temperature_2m"]
+        pocitova = aktualne["apparent_temperature"]
+        srazky = aktualne["precipitation"]
+        vitr = aktualne["wind_speed_10m"]
+
+        # 3. Vyhodnocení doporučení na běh podle pocitové teploty a podmínek
+        if pocitova < -5:
+            obleceni = "Kamo, je tam fakt kosa.. radši na to ser a dej si doma čajdu. Jeden zameškaný trénink tě nezabije.. běh v takovym mrazu ale může..."
+        elif pocitova < 0:
+            obleceni = "Brrr, mrzne! Vezmi si termoprádlo, čepici, rukavice a pozor na náledí ať si nerozbiješ hubu."
+        elif pocitova < 8:
+            obleceni = "Noo.. je tam chladno. Ideální na dlouhé legíny/kalhoty a lehkou běžeckou bundu nebo mikinu. Lepší víc vrstev než málo."
+        elif pocitova < 16:
+            obleceni = "Ideálka kamaráde.. skvělé běžecké počasí! Stačí triko s dlouhým rukávem nebo krátké + tenká vrstva. Ruk cuk se zahřeješ a bude ti dobře."
+        elif pocitova < 24:
+            obleceni = "Už tam začíná být tepleji.. Skvělé na kraťasy a tílko nebo lehké funkční triko."
+        elif pocitova < 30:
+            obleceni = "Je tam slušný vedro! Hlavně si vem vodu, ale ven klidně bez trička.. jen se namaž ať se nespálíš."
+        else:
+            obleceni = "Vedro jako na poušti! Běž raději ráno nebo večer.. Pokud ale fakt chceš, tak bacha ať to s tebou nikde ne."
+
+        if srazky > 0:
+            obleceni += f"\n Chčije a chčije.. ({srazky} mm) tak bacha ať nešlápneš do louže."
+        if vitr > 25:
+            obleceni += f"\n Venku je to slušný fičák ({vitr} km/h), bacha ať tě to neodfoukne."
+
+        # 4. Sestavení zprávy na Discord
+        zprava = (
+            f"🏃‍♂️ **Běžecká předpověď pro: {nazev_mesta}**\n"
+            f"• Teplota: **{teplota} °C** (pocitově **{pocitova} °C**)\n"
+            f"• Vítr: **{vitr} km/h** | Srážky: **{srazky} mm**\n\n"
+            f"**Doporučení:**\n{obleceni}"
+        )
+        await ctx.send(zprava)
+
+    except requests.RequestException:
+        await ctx.send("❌ Nepodařilo se spojit se serverem s počasím. Zkus to za chvíli znovu.")
 
 
 
