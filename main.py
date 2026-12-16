@@ -17,7 +17,7 @@ opravneni = discord.Intents.default() #ze třídy discord.Intents se vytvoří p
 opravneni.message_content = True #timhle povolujeme aby discord bot cetl zpravy na discordu aby mohl prave cist potom prikazy (defaultne je pro bota cteni zprav vyple)
 
 # Volání bota polocí prefixu '!'
-bot = commands.Bot(command_prefix="!", intents=opravneni)
+bot = commands.Bot(command_prefix="!", intents=opravneni, help_command=None) 
 
 SOUBOR_DATA = "bezci.json"
 
@@ -44,8 +44,8 @@ async def ping(ctx): #definovani jmena commandu..  ted pokud napiseme !ping tak 
     await ctx.send("Pong! Běžecký bot je připraven.")
 
 @bot.command()
-async def mamjitbehat(ctx):
-    await ctx.send("Rozhodne! Better short run than no run kamarade! ")
+async def motivace(ctx):
+    await ctx.send("WHOS GONNA CARRY THE BOATS? YOU ARE!")
   
 @bot.command()  #Vypočítá průměrné tempo na kilometr pokud napiseme zpravu !tempo "cas behu"  "kolik km pobezime"
 async def tempo(ctx, cas_minuty: float = None , vzdalenost_km: float = None):
@@ -397,7 +397,96 @@ async def behani(ctx, *, mesto: str = "Praha"):
     except requests.RequestException:
         await ctx.send("❌ Nepodařilo se spojit se serverem s počasím. Zkus to za chvíli znovu.")
 
+@bot.command()
+async def zebricek(ctx, trat: str = None):
 
+    if trat is None:
+        await ctx.send("❌ Zadej trať! Použij `!zebricek 5k`, `!zebricek 10k` nebo `!zebricek 21k`.")
+        return
+
+    trat = trat.lower()
+
+    # 1. Vybereme jen běžce, kteří mají na dané trati rekord, a uložíme si dvojici (čas_v_sekundách, běžec)
+    zavodnici = []
+
+    if trat == "5k":
+        for b in bezci:
+            if b.pb_5k is not None:
+                zavodnici.append((b.pb_5k, b))
+    elif trat == "10k":
+        for b in bezci:
+            if b.pb_10k is not None:
+                zavodnici.append((b.pb_10k, b))
+    elif trat == "21k":
+        for b in bezci:
+            if b.pb_21k is not None:
+                zavodnici.append((b.pb_21k, b))
+    else:
+        await ctx.send("❌ Neznámá trať! Povolené jsou pouze: `5k`, `10k`, `21k`.")
+        return
+
+    # 2. Kontrola, jestli má vůbec někdo zapsaný čas
+    if len(zavodnici) == 0:
+        await ctx.send(f"ℹ️ Na trati **{trat}** zatím nemá nikdo zapsaný žádný rekord.")
+        return
+
+    # 3. Seřazení podle času v sekundách (od nejmenšího čísla = nejrychlejšího běžce)
+    zavodnici.sort(key=lambda polozka: polozka[0])
+
+    # 4. Sestavení zprávy se stupni vítězů
+    medaile = ["🥇", "🥈", "🥉","🥔","5️⃣"]
+    zprava = f"🏆 **Žebříček běžců — {trat.upper()}**\n\n"
+
+    for index, (cas_sekundy, bezec) in enumerate(zavodnici):
+        poradi = medaile[index] if index < 5 else f"**{index + 1}.**"
+        formatovany_cas = RunnerProfile.format_seconds(cas_sekundy)
+        zprava += f"{poradi} **{bezec.name}** (`{bezec.strava_id}`) — **{formatovany_cas}**\n"
+
+    await ctx.send(zprava)
+
+@bot.command(name="help")
+async def napoveda(ctx):
+    """Zobrazí přehled všech příkazů běžeckého bota."""
+    embed = discord.Embed(
+        title="🏃‍♂️ Nápověda — Běžecký Discord Bot",
+        description="Přehled všech dostupných příkazů pro správu profilů, rekordů a počasí:",
+        color=discord.Color.green()
+    )
+
+    embed.add_field(
+        name="👤 Správa profilů",
+        value=(
+            "`!profil` — zobrazí tvůj profil a osobní rekordy\n"
+            "`!profil <jmeno | strava_id>` — zobrazí profil konkrétního běžce\n"
+            "`!profily` — vypíše seznam všech registrovaných běžců\n"
+            "`!profil add <strava_id>` — vytvoří tvůj vlastní profil\n"
+            "`!profil add <jmeno> <strava_id>` — přidá dalšího běžce\n"
+            "`!profil remove [jmeno | strava_id]` — smaže profil (vyžaduje potvrzení `ano`/`ne`)"
+        ),
+        inline=False
+    )
+
+    embed.add_field(
+        name="⏱️ Osobní rekordy (PB) — tratě `5k`, `10k`, `21k`",
+        value=(
+            "`!pb add <trat> <cas>` — zapíše nový rekord tobě (formát `MM:SS` nebo `HH:MM:SS`)\n"
+            "`!pb add <trat> <jmeno | strava_id> <cas>` — zapíše rekord jinému běžci\n"
+            "`!pb remove <trat> [jmeno | strava_id]` — smaže uložený rekord na dané trati"
+        ),
+        inline=False
+    )
+
+    embed.add_field(
+        name="🏆 Žebříčky & Počasí",
+        value=(
+            "`!zebricek <5k | 10k | 21k>` — zobrazí pořadí nejrychlejších běžců na trati\n"
+            "`!behani [mesto]` — zjistí aktuální počasí (výchozí Praha) a doporučí oblečení"
+        ),
+        inline=False
+    )
+
+    embed.set_footer(text="Tip: Pokud mají dva běžci stejné jméno, použij místo jména jejich unikátní Strava ID.")
+    await ctx.send(embed=embed)
 
 # Spuštění bota a blokování terminálu do kterého nepujde psat - funguje to jako nekonecna smyčka která drží ten program 24/7 dokud ho nevypnu pomocí CTRL+C
 if __name__ == "__main__":
