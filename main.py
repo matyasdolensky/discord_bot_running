@@ -144,7 +144,7 @@ async def profile_add(ctx, arg1: str = None, arg2: str = None): # prijima az dva
     )
     bezci.append(novy_bezec) # prida novy objekt na konec globalniho seznamu bezci
     uloz_bezce() # zapise aktualizovany seznam bezcu do souboru bezci.json
-    await ctx.send(f"✅ Profil vytvořen pro **{novy_bezec.name}** (Strava ID: `{novy_bezec.strava_id}`).")[cite: 34]
+    await ctx.send(f"✅ Profil vytvořen pro **{novy_bezec.name}** (Strava ID: `{novy_bezec.strava_id}`).")
 
 
 @profile.command(name="remove") # podprikaz skupiny !profile (vola se !profile remove)
