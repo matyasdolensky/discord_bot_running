@@ -9,7 +9,7 @@ from dotenv import load_dotenv # nacte promenne ze skryteho souboru .env
 from models import RunnerProfile # import nasi vlastni tridy RunnerProfile ze souboru models.py
 
 # Načte token discord bota z .env
-load_dotenv() #funkce která otevírá soubory .env
+load_dotenv(override=True) #funkce která otevírá soubory .env
 TOKEN = os.getenv("DISCORD_TOKEN") #vytáhne ten token a nahraje ho do proměnné TOKEN v tomhle souboru main.py
 
 # Nastavení oprávnění bota (aby viděl zprávy)
